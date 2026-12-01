@@ -1,3 +1,4 @@
+
 from pathlib import Path
 import hashlib
 import json
@@ -29,72 +30,93 @@ ENV_PATH = PROJECT_ROOT / "backend" / ".env"
 
 load_dotenv(ENV_PATH)
 
-RPC_URL = os.getenv(
-    "BLOCKCHAIN_RPC_URL",
-    "http://127.0.0.1:8545"
-)
+RPC_URL = os.getenv("BLOCKCHAIN_RPC_URL")
+PRIVATE_KEY = os.getenv("BLOCKCHAIN_PRIVATE_KEY")
+CONTRACT_ADDRESS = os.getenv("SKILL_BADGE_CONTRACT_ADDRESS")
 
-PRIVATE_KEY = os.getenv(
-    "BLOCKCHAIN_PRIVATE_KEY"
-)
-
-CONTRACT_ADDRESS = os.getenv(
-    "SKILL_BADGE_CONTRACT_ADDRESS"
-)
+# Blockchain is optional during application startup.
+BLOCKCHAIN_ENABLED = False
+w3 = None
+contract = None
 
 
 # ============================================================
-# VALIDATION
+# BLOCKCHAIN INITIALIZATION
 # ============================================================
 
-if not PRIVATE_KEY:
-    raise RuntimeError(
-        "BLOCKCHAIN_PRIVATE_KEY is not configured."
-    )
+def initialize_blockchain():
+    global BLOCKCHAIN_ENABLED, w3, contract
 
-if not CONTRACT_ADDRESS:
-    raise RuntimeError(
-        "SKILL_BADGE_CONTRACT_ADDRESS is not configured."
-    )
+    BLOCKCHAIN_ENABLED = False
+    w3 = None
+    contract = None
 
-if not ARTIFACT_PATH.exists():
-    raise RuntimeError(
-        f"SkillBadge artifact not found: {ARTIFACT_PATH}"
-    )
+    try:
+        if not RPC_URL:
+            print("Skill Badge blockchain disabled: RPC URL missing.")
+            return
+
+        if not PRIVATE_KEY:
+            print("Skill Badge blockchain disabled: private key missing.")
+            return
+
+        if not CONTRACT_ADDRESS:
+            print("Skill Badge blockchain disabled: contract address missing.")
+            return
+
+        if not ARTIFACT_PATH.exists():
+            print(
+                f"Skill Badge blockchain disabled: "
+                f"artifact not found at {ARTIFACT_PATH}"
+            )
+            return
+
+        with open(ARTIFACT_PATH, "r", encoding="utf-8") as file:
+            artifact = json.load(file)
+
+        provider = Web3.HTTPProvider(RPC_URL)
+        connection = Web3(provider)
+
+        if not connection.is_connected():
+            print("Skill Badge blockchain disabled: RPC connection failed.")
+            return
+
+        checksum_address = Web3.to_checksum_address(
+            CONTRACT_ADDRESS
+        )
+
+        initialized_contract = connection.eth.contract(
+            address=checksum_address,
+            abi=artifact["abi"]
+        )
+
+        # Assign only after all checks succeed.
+        w3 = connection
+        contract = initialized_contract
+        BLOCKCHAIN_ENABLED = True
+
+        print("Skill Badge blockchain connected successfully.")
+
+    except Exception as error:
+        BLOCKCHAIN_ENABLED = False
+        w3 = None
+        contract = None
+        print(
+            f"Skill Badge blockchain disabled during initialization: {error}"
+        )
 
 
-# ============================================================
-# WEB3
-# ============================================================
-
-w3 = Web3(
-    Web3.HTTPProvider(RPC_URL)
-)
-
-if not w3.is_connected():
-    raise RuntimeError(
-        f"Unable to connect to blockchain at {RPC_URL}"
-    )
+def require_blockchain():
+    if not BLOCKCHAIN_ENABLED or w3 is None or contract is None:
+        raise RuntimeError(
+            "Skill Badge blockchain is not configured. "
+            "Configure BLOCKCHAIN_RPC_URL, BLOCKCHAIN_PRIVATE_KEY, "
+            "SKILL_BADGE_CONTRACT_ADDRESS and the SkillBadge artifact."
+        )
 
 
-# ============================================================
-# CONTRACT
-# ============================================================
-
-with open(
-    ARTIFACT_PATH,
-    "r",
-    encoding="utf-8"
-) as file:
-    artifact = json.load(file)
-
-
-contract = w3.eth.contract(
-    address=Web3.to_checksum_address(
-        CONTRACT_ADDRESS
-    ),
-    abi=artifact["abi"]
-)
+# Initialize without preventing FastAPI from starting.
+initialize_blockchain()
 
 
 # ============================================================
@@ -129,15 +151,15 @@ def issue_badge(
     score: float
 ):
 
+    require_blockchain()
+
     badge_hash = generate_badge_hash(
         candidate_id,
         skill,
         score
     )
 
-    account = w3.eth.account.from_key(
-        PRIVATE_KEY
-    )
+    account = w3.eth.account.from_key(PRIVATE_KEY)
 
     nonce = w3.eth.get_transaction_count(
         account.address
@@ -201,6 +223,8 @@ def verify_badge(
     score: float
 ):
 
+    require_blockchain()
+
     badge_hash = generate_badge_hash(
         candidate_id,
         skill,
@@ -230,6 +254,8 @@ def verify_badge(
 def get_badge(
     badge_id: int
 ):
+
+    require_blockchain()
 
     record = contract.functions.getBadge(
         badge_id
