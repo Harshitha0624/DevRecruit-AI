@@ -1,3 +1,4 @@
+
 from pathlib import Path
 import hashlib
 import json
@@ -34,9 +35,7 @@ RPC_URL = os.getenv(
     "http://127.0.0.1:8545"
 )
 
-PRIVATE_KEY = os.getenv(
-    "BLOCKCHAIN_PRIVATE_KEY"
-)
+PRIVATE_KEY = os.getenv("BLOCKCHAIN_PRIVATE_KEY")
 
 CONTRACT_ADDRESS = os.getenv(
     "RECRUITER_VERIFICATION_CONTRACT_ADDRESS"
@@ -44,58 +43,73 @@ CONTRACT_ADDRESS = os.getenv(
 
 
 # ============================================================
-# VALIDATION
+# OPTIONAL BLOCKCHAIN CONNECTION
 # ============================================================
 
-if not PRIVATE_KEY:
-    raise RuntimeError(
-        "BLOCKCHAIN_PRIVATE_KEY is not configured in backend/.env"
-    )
-
-if not CONTRACT_ADDRESS:
-    raise RuntimeError(
-        "RECRUITER_VERIFICATION_CONTRACT_ADDRESS "
-        "is not configured in backend/.env"
-    )
-
-if not ARTIFACT_PATH.exists():
-    raise RuntimeError(
-        f"RecruiterVerification artifact not found:\n{ARTIFACT_PATH}"
-    )
+w3 = None
+contract = None
+BLOCKCHAIN_ENABLED = False
 
 
-# ============================================================
-# WEB3 CONNECTION
-# ============================================================
+def initialize_blockchain():
 
-w3 = Web3(
-    Web3.HTTPProvider(RPC_URL)
-)
+    global w3, contract, BLOCKCHAIN_ENABLED
 
-if not w3.is_connected():
-    raise RuntimeError(
-        f"Unable to connect to blockchain at {RPC_URL}"
-    )
+    if not PRIVATE_KEY or not CONTRACT_ADDRESS:
+        print("Blockchain credentials not configured. Skipping blockchain initialization.")
+        return
+
+    if not ARTIFACT_PATH.exists():
+        print("RecruiterVerification artifact not found. Blockchain disabled.")
+        return
+
+    try:
+        w3 = Web3(
+            Web3.HTTPProvider(RPC_URL)
+        )
+
+        if not w3.is_connected():
+            print("Blockchain RPC unavailable. Blockchain disabled.")
+            w3 = None
+            return
+
+        with open(
+            ARTIFACT_PATH,
+            "r",
+            encoding="utf-8"
+        ) as file:
+            artifact = json.load(file)
+
+        contract = w3.eth.contract(
+            address=Web3.to_checksum_address(
+                CONTRACT_ADDRESS
+            ),
+            abi=artifact["abi"]
+        )
+
+        BLOCKCHAIN_ENABLED = True
+
+        print("Recruiter verification blockchain connected successfully.")
+
+    except Exception as e:
+        w3 = None
+        contract = None
+        BLOCKCHAIN_ENABLED = False
+
+        print(f"Blockchain initialization failed: {e}")
 
 
-# ============================================================
-# LOAD SMART CONTRACT ABI
-# ============================================================
+def require_blockchain():
 
-with open(
-    ARTIFACT_PATH,
-    "r",
-    encoding="utf-8"
-) as file:
-    artifact = json.load(file)
+    if not BLOCKCHAIN_ENABLED or w3 is None or contract is None:
+        raise RuntimeError(
+            "Recruiter verification blockchain is currently unavailable. "
+            "Please configure blockchain credentials and RPC."
+        )
 
 
-contract = w3.eth.contract(
-    address=Web3.to_checksum_address(
-        CONTRACT_ADDRESS
-    ),
-    abi=artifact["abi"]
-)
+# Initialize without stopping the backend if blockchain is unavailable.
+initialize_blockchain()
 
 
 # ============================================================
@@ -129,6 +143,8 @@ def register_recruiter(
     registration_id: str,
     email: str
 ):
+
+    require_blockchain()
 
     company_hash = generate_company_hash(
         company_name,
@@ -201,6 +217,8 @@ def verify_recruiter(
     email: str
 ):
 
+    require_blockchain()
+
     company_hash = generate_company_hash(
         company_name,
         registration_id,
@@ -229,6 +247,8 @@ def verify_recruiter(
 def get_recruiter(
     recruiter_id: int
 ):
+
+    require_blockchain()
 
     record = contract.functions.getRecruiter(
         recruiter_id
