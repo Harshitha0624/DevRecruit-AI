@@ -1,101 +1,14 @@
-from pathlib import Path
 import hashlib
-import json
-import os
 
-from dotenv import load_dotenv
-from web3 import Web3
+from app.services.blockchain_service import get_contract_context
 
 
-# ============================================================
-# PROJECT PATHS
-# ============================================================
-
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-
-ARTIFACT_PATH = (
-    PROJECT_ROOT
-    / "blockchain"
-    / "artifacts-local"
-    / "RecruiterVerification.json"
-)
-
-ENV_PATH = PROJECT_ROOT / "backend" / ".env"
-
-
-# ============================================================
-# LOAD ENVIRONMENT VARIABLES
-# ============================================================
-
-load_dotenv(ENV_PATH)
-
-RPC_URL = os.getenv(
-    "BLOCKCHAIN_RPC_URL",
-    "http://127.0.0.1:8545"
-)
-
-PRIVATE_KEY = os.getenv(
-    "BLOCKCHAIN_PRIVATE_KEY"
-)
-
-CONTRACT_ADDRESS = os.getenv(
-    "RECRUITER_VERIFICATION_CONTRACT_ADDRESS"
-)
-
-
-# ============================================================
-# VALIDATION
-# ============================================================
-
-if not PRIVATE_KEY:
-    raise RuntimeError(
-        "BLOCKCHAIN_PRIVATE_KEY is not configured in backend/.env"
+def _get_contract():
+    w3, _, contract, private_key, contract_address = get_contract_context(
+        "RECRUITER_VERIFICATION_CONTRACT_ADDRESS",
+        "RecruiterVerification.json",
     )
-
-if not CONTRACT_ADDRESS:
-    raise RuntimeError(
-        "RECRUITER_VERIFICATION_CONTRACT_ADDRESS "
-        "is not configured in backend/.env"
-    )
-
-if not ARTIFACT_PATH.exists():
-    raise RuntimeError(
-        f"RecruiterVerification artifact not found:\n{ARTIFACT_PATH}"
-    )
-
-
-# ============================================================
-# WEB3 CONNECTION
-# ============================================================
-
-w3 = Web3(
-    Web3.HTTPProvider(RPC_URL)
-)
-
-if not w3.is_connected():
-    raise RuntimeError(
-        f"Unable to connect to blockchain at {RPC_URL}"
-    )
-
-
-# ============================================================
-# LOAD SMART CONTRACT ABI
-# ============================================================
-
-with open(
-    ARTIFACT_PATH,
-    "r",
-    encoding="utf-8"
-) as file:
-    artifact = json.load(file)
-
-
-contract = w3.eth.contract(
-    address=Web3.to_checksum_address(
-        CONTRACT_ADDRESS
-    ),
-    abi=artifact["abi"]
-)
+    return w3, contract, private_key, contract_address
 
 
 # ============================================================
@@ -129,6 +42,7 @@ def register_recruiter(
     registration_id: str,
     email: str
 ):
+    w3, contract, private_key, contract_address = _get_contract()
 
     company_hash = generate_company_hash(
         company_name,
@@ -136,13 +50,8 @@ def register_recruiter(
         email
     )
 
-    account = w3.eth.account.from_key(
-        PRIVATE_KEY
-    )
-
-    nonce = w3.eth.get_transaction_count(
-        account.address
-    )
+    account = w3.eth.account.from_key(private_key)
+    nonce = w3.eth.get_transaction_count(account.address)
 
     transaction = contract.functions.registerRecruiter(
         recruiter_id,
@@ -159,21 +68,10 @@ def register_recruiter(
         }
     )
 
-    signed_transaction = account.sign_transaction(
-        transaction
-    )
-
-    tx_hash = w3.eth.send_raw_transaction(
-        signed_transaction.raw_transaction
-    )
-
-    receipt = w3.eth.wait_for_transaction_receipt(
-        tx_hash
-    )
-
-    record = contract.functions.getRecruiter(
-        recruiter_id
-    ).call()
+    signed_transaction = account.sign_transaction(transaction)
+    tx_hash = w3.eth.send_raw_transaction(signed_transaction.raw_transaction)
+    receipt = w3.eth.wait_for_transaction_receipt(tx_hash)
+    record = contract.functions.getRecruiter(recruiter_id).call()
 
     return {
         "success": True,
@@ -186,7 +84,7 @@ def register_recruiter(
         "active": record[6],
         "transaction_hash": tx_hash.hex(),
         "block_number": receipt.blockNumber,
-        "contract_address": CONTRACT_ADDRESS,
+        "contract_address": contract_address,
     }
 
 
@@ -200,6 +98,7 @@ def verify_recruiter(
     registration_id: str,
     email: str
 ):
+    _, contract, _, contract_address = _get_contract()
 
     company_hash = generate_company_hash(
         company_name,
@@ -218,7 +117,7 @@ def verify_recruiter(
         "registration_id": result[2],
         "verified_at": result[3],
         "company_hash": company_hash,
-        "contract_address": CONTRACT_ADDRESS,
+        "contract_address": contract_address,
     }
 
 
@@ -229,6 +128,7 @@ def verify_recruiter(
 def get_recruiter(
     recruiter_id: int
 ):
+    _, contract, _, contract_address = _get_contract()
 
     record = contract.functions.getRecruiter(
         recruiter_id
@@ -242,5 +142,5 @@ def get_recruiter(
         "verified": record[4],
         "verified_at": record[5],
         "active": record[6],
-        "contract_address": CONTRACT_ADDRESS,
+        "contract_address": contract_address,
     }

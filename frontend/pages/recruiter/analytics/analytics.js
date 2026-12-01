@@ -1,5 +1,8 @@
 ﻿
-const API = "http://127.0.0.1:8000/api/hiring-analytics";
+const API = `${
+    window.DEVRECRUIT_CONFIG?.API_BASE_URL ||
+    "https://devrecruit-ai-backend.onrender.com"
+}/api/hiring-analytics`;
 
 const $ = id => document.getElementById(id);
 

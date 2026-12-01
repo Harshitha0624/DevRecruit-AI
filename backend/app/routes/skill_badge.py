@@ -1,11 +1,22 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
+from app.auth.dependencies import get_current_user
 from app.services.skill_badge_service import (
     issue_badge,
     verify_badge,
     get_badge,
 )
+
+
+def _call_blockchain(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except (RuntimeError, ConnectionError, FileNotFoundError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Blockchain badge service unavailable: {exc}",
+        ) from exc
 
 
 router = APIRouter(
@@ -31,8 +42,10 @@ class BadgeVerifyRequest(BaseModel):
 @router.post("/issue")
 def issue_skill_badge(
     data: BadgeIssueRequest,
+    current_user=Depends(get_current_user),
 ):
-    return issue_badge(
+    return _call_blockchain(
+        issue_badge,
         badge_id=data.badge_id,
         candidate_id=data.candidate_id,
         skill=data.skill,
@@ -44,7 +57,8 @@ def issue_skill_badge(
 def verify_skill_badge(
     data: BadgeVerifyRequest,
 ):
-    return verify_badge(
+    return _call_blockchain(
+        verify_badge,
         badge_id=data.badge_id,
         candidate_id=data.candidate_id,
         skill=data.skill,
@@ -56,4 +70,4 @@ def verify_skill_badge(
 def get_skill_badge(
     badge_id: int,
 ):
-    return get_badge(badge_id)
+    return _call_blockchain(get_badge, badge_id)

@@ -1525,7 +1525,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 setTimeout(() => {
 
                     window.location.href =
-                        "../../login/index.html";
+                        "../login/index.html";
 
                 }, 1000);
 

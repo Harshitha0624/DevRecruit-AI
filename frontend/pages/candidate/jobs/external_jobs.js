@@ -1,8 +1,12 @@
 
-const API = "http://127.0.0.1:8000/api";
+const API = `${
+    window.DEVRECRUIT_CONFIG?.API_BASE_URL ||
+    "https://devrecruit-ai-backend.onrender.com"
+}/api`;
 
 const token =
     sessionStorage.getItem("devrecruit_candidate_token") ||
+    sessionStorage.getItem("access_token") ||
     localStorage.getItem("access_token");
 
 const container = document.getElementById("externalJobList");

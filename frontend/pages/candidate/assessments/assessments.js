@@ -573,7 +573,7 @@ function initializeLogout() {
     document.querySelectorAll(".logout-btn, [data-action='logout']").forEach(button => {
         button.addEventListener("click", () => {
             sessionStorage.clear();
-            window.location.href = "../../login.html";
+            window.location.href = "../login/index.html";
         });
     });
 }

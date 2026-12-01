@@ -24,7 +24,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const registerMessage =
         document.querySelector("#registerMessage");
 
-    const API_BASE = "http://127.0.0.1:8000";
+    const API_BASE =
+        window.DEVRECRUIT_CONFIG?.API_BASE_URL ||
+        "https://devrecruit-ai-backend.onrender.com";
 
 
     /* =====================================

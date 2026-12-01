@@ -759,7 +759,9 @@ input[type="file"] {
       <script> 
 "use strict";
 
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE =
+    window.DEVRECRUIT_CONFIG?.API_BASE_URL ||
+    "https://devrecruit-ai-backend.onrender.com";
 
 const uploadForm = document.getElementById("resumeUploadForm");
 const resumeFile = document.getElementById("resumeFile");
@@ -775,17 +777,17 @@ let selectedResumeId = null;
 
 function getToken() {
     const keys = [
+        "devrecruit_candidate_token",
         "access_token",
         "token",
         "devrecruit_token",
-        "devrecruit_access_token",
-        "devrecruit_candidate_token"
+        "devrecruit_access_token"
     ];
 
     for (const key of keys) {
         const token =
-            localStorage.getItem(key) ||
-            sessionStorage.getItem(key);
+            sessionStorage.getItem(key) ||
+            localStorage.getItem(key);
 
         if (token) return token;
     }

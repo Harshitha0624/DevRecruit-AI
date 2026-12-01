@@ -288,7 +288,10 @@ button:disabled {
 
 <script>
 (() => {
-const API = "http://127.0.0.1:8000/api/candidate/profile";
+const API = `${
+  window.DEVRECRUIT_CONFIG?.API_BASE_URL ||
+  "https://devrecruit-ai-backend.onrender.com"
+}/api/candidate/profile`;
 const token = sessionStorage.getItem("devrecruit_candidate_token") || sessionStorage.getItem("access_token");
 const status = document.getElementById("status");
 const save = document.getElementById("save");

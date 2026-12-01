@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Admin Dashboard | DevRecruit AI</title>
-  <link rel="stylesheet" href="../../../../styles/global.css">
+  <link rel="stylesheet" href="../../styles/global.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
@@ -125,27 +125,29 @@
 
 <script>
 (() => {
-  const API = "http://127.0.0.1:8000";
+  const API =
+    window.DEVRECRUIT_CONFIG?.API_BASE_URL ||
+    "https://devrecruit-ai-backend.onrender.com";
   const token = sessionStorage.getItem("devrecruit_admin_token");
   const savedUser = sessionStorage.getItem("devrecruit_admin_user");
   const notice = document.getElementById("notice");
 
   if (!token || !savedUser) {
-    window.location.replace("../login/index.html");
+    window.location.replace("login/index.html");
     return;
   }
 
   let user;
   try { user = JSON.parse(savedUser); } catch {
     sessionStorage.clear();
-    window.location.replace("../login/index.html");
+    window.location.replace("login/index.html");
     return;
   }
 
   if (user.role !== "admin") {
     sessionStorage.removeItem("devrecruit_admin_token");
     sessionStorage.removeItem("devrecruit_admin_user");
-    window.location.replace("../login/index.html");
+    window.location.replace("login/index.html");
     return;
   }
 
@@ -153,10 +155,10 @@
 
   const sections = {
     users: { title:"Users", path:"/api/admin/users", columns:["id","email","full_name","role","is_active"] },
-    organizations: { title:"Organizations", path:"/api/admin/organizations", columns:["id","name","email","is_active"] },
+    organizations: { title:"Organizations", path:"/api/admin/companies", columns:["id","company_name","industry","website"] },
     jobs: { title:"Jobs", path:"/api/admin/jobs", columns:["id","title","company_id","location","status"] },
     applications: { title:"Applications", path:"/api/admin/applications", columns:["id","candidate_id","job_id","status","ats_score"] },
-    resources: { title:"Learning Resources", path:"/api/admin/resources", columns:["id","title","platform","level","type"] }
+    resources: { title:"Learning Resources", path:"/api/admin/learning-materials", columns:["id","title","platform","level","resource_type"] }
   };
 
   let currentSection = "overview";
@@ -304,7 +306,7 @@
   document.getElementById("logoutButton").addEventListener("click", () => {
     sessionStorage.removeItem("devrecruit_admin_token");
     sessionStorage.removeItem("devrecruit_admin_user");
-    window.location.replace("../login/index.html");
+    window.location.replace("login/index.html");
   });
 
   loadOverview();

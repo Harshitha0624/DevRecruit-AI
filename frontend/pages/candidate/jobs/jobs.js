@@ -1,6 +1,9 @@
 
 document.addEventListener("DOMContentLoaded", () => {
-    const API = "http://127.0.0.1:8000/api";
+    const API = `${
+        window.DEVRECRUIT_CONFIG?.API_BASE_URL ||
+        "https://devrecruit-ai-backend.onrender.com"
+    }/api`;
     const $ = selector => document.querySelector(selector);
 
     const jobList = $("#jobList");

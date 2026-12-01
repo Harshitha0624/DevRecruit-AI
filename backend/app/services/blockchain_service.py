@@ -4,7 +4,11 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from web3 import Web3
+
+try:
+    from web3 import Web3
+except ImportError:
+    Web3 = None
 
 
 # =======================================================
@@ -42,49 +46,58 @@ ARTIFACT_PATH = (
 # BLOCKCHAIN OBJECTS
 # =======================================================
 
-def _get_blockchain_objects():
+def get_contract_context(
+    contract_env_var: str,
+    artifact_filename: str,
+    require_deployed_code: bool = False,
+):
+    """Lazily initialize Web3, signer account, and contract ABI when called."""
+    if os.getenv("BLOCKCHAIN_ENABLED", "true").strip().lower() in {"0", "false", "no"}:
+        raise RuntimeError("Blockchain integration is currently disabled.")
 
-    if not PRIVATE_KEY:
-        raise RuntimeError(
-            "BLOCKCHAIN_PRIVATE_KEY is not configured."
-        )
+    if Web3 is None:
+        raise RuntimeError("web3 package is not installed.")
 
-    if not CONTRACT_ADDRESS:
-        raise RuntimeError(
-            "CERTIFICATE_CONTRACT_ADDRESS is not configured."
-        )
+    load_dotenv(BACKEND_ROOT / ".env")
 
-    if not ARTIFACT_PATH.exists():
-        raise FileNotFoundError(
-            f"Contract artifact not found: {ARTIFACT_PATH}"
-        )
+    rpc_url = os.getenv("BLOCKCHAIN_RPC_URL", "http://127.0.0.1:8545")
+    private_key = os.getenv("BLOCKCHAIN_PRIVATE_KEY")
+    contract_address = os.getenv(contract_env_var)
+    artifact_path = PROJECT_ROOT / "blockchain" / "artifacts-local" / artifact_filename
 
-    with ARTIFACT_PATH.open("r", encoding="utf-8") as file:
+    if not private_key:
+        raise RuntimeError("BLOCKCHAIN_PRIVATE_KEY is not configured.")
+
+    if not contract_address:
+        raise RuntimeError(f"{contract_env_var} is not configured.")
+
+    if not artifact_path.exists():
+        raise FileNotFoundError(f"Contract artifact not found: {artifact_path}")
+
+    with artifact_path.open("r", encoding="utf-8") as file:
         artifact = json.load(file)
 
-    web3 = Web3(Web3.HTTPProvider(RPC_URL))
+    web3 = Web3(Web3.HTTPProvider(rpc_url))
 
     if not web3.is_connected():
-        raise ConnectionError(
-            f"Unable to connect to blockchain at {RPC_URL}"
-        )
+        raise ConnectionError(f"Unable to connect to blockchain at {rpc_url}")
 
-    account = web3.eth.account.from_key(PRIVATE_KEY)
+    account = web3.eth.account.from_key(private_key)
+    checksum_address = Web3.to_checksum_address(contract_address)
+    contract = web3.eth.contract(address=checksum_address, abi=artifact["abi"])
 
-    contract = web3.eth.contract(
-        address=Web3.to_checksum_address(CONTRACT_ADDRESS),
-        abi=artifact["abi"]
+    if require_deployed_code and not web3.eth.get_code(checksum_address):
+        raise RuntimeError("No smart contract found at the configured address.")
+
+    return web3, account, contract, private_key, contract_address
+
+
+def _get_blockchain_objects():
+    web3, account, contract, _, _ = get_contract_context(
+        "CERTIFICATE_CONTRACT_ADDRESS",
+        "CertificateVerification.json",
+        require_deployed_code=True,
     )
-
-    deployed_code = web3.eth.get_code(
-        Web3.to_checksum_address(CONTRACT_ADDRESS)
-    )
-
-    if not deployed_code:
-        raise RuntimeError(
-            "No smart contract found at the configured address."
-        )
-
     return web3, account, contract
 
 
@@ -100,7 +113,11 @@ def register_certificate(
     issuer
 ):
 
-    web3, account, contract = _get_blockchain_objects()
+    web3, account, contract, private_key, contract_address = get_contract_context(
+        "CERTIFICATE_CONTRACT_ADDRESS",
+        "CertificateVerification.json",
+        require_deployed_code=True,
+    )
 
     nonce = web3.eth.get_transaction_count(
         account.address,
@@ -123,7 +140,7 @@ def register_certificate(
 
     signed_transaction = web3.eth.account.sign_transaction(
         transaction,
-        PRIVATE_KEY
+        private_key
     )
 
     transaction_hash = web3.eth.send_raw_transaction(
@@ -144,7 +161,7 @@ def register_certificate(
     return {
         "transaction_hash": transaction_hash.hex(),
         "block_number": receipt.blockNumber,
-        "contract_address": CONTRACT_ADDRESS,
+        "contract_address": contract_address,
         "certificate_id": certificate_id
     }
 

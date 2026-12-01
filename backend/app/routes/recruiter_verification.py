@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.auth.dependencies import require_role
@@ -8,6 +8,16 @@ from app.services.recruiter_verification_service import (
     verify_recruiter,
     get_recruiter,
 )
+
+
+def _call_blockchain(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except (RuntimeError, ConnectionError, FileNotFoundError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Blockchain verification unavailable: {exc}",
+        ) from exc
 
 
 router = APIRouter(
@@ -43,7 +53,8 @@ def register_recruiter_blockchain(
     data: RecruiterRegisterRequest,
     current_user=Depends(require_role("recruiter")),
 ):
-    return register_recruiter(
+    return _call_blockchain(
+        register_recruiter,
         recruiter_id=data.recruiter_id,
         company_name=data.company_name,
         registration_id=data.registration_id,
@@ -59,7 +70,8 @@ def register_recruiter_blockchain(
 def verify_recruiter_blockchain(
     data: RecruiterVerifyRequest,
 ):
-    return verify_recruiter(
+    return _call_blockchain(
+        verify_recruiter,
         recruiter_id=data.recruiter_id,
         company_name=data.company_name,
         registration_id=data.registration_id,
@@ -75,4 +87,4 @@ def verify_recruiter_blockchain(
 def get_recruiter_blockchain(
     recruiter_id: int,
 ):
-    return get_recruiter(recruiter_id)
+    return _call_blockchain(get_recruiter, recruiter_id)
