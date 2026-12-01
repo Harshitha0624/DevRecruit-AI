@@ -6,7 +6,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const passwordInput = document.querySelector("#candidatePassword");
     const passwordToggle = document.querySelector("#passwordToggle");
     const message = document.querySelector("#loginMessage");
-    const API_BASE = "http://127.0.0.1:8000";
+    const API_BASE = "https://devrecruit-ai-backend.onrender.com";
 
     function showMessage(text, type = "error") {
         if (!message) return;
