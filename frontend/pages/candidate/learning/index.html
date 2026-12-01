@@ -14,6 +14,7 @@
 
     <link rel="stylesheet"
           href="learning.css">
+          <link rel="stylesheet" href="placement-prep.css">
 
     <link rel="preconnect"
           href="https://fonts.googleapis.com">
@@ -27,7 +28,7 @@
 
     <link rel="stylesheet"
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-
+<link rel="stylesheet" href="placement-prep.css">
 </head>
 
 
@@ -555,15 +556,70 @@
                         <strong>
                             Strong
                         </strong>
-
-                    </div>
+                         </div>
 
                 </div>
 
             </section>
 
+<!-- COMPANY PLACEMENT PREPARATION -->
 
-           <!-- LEARNING STATS SECTION -->
+<section class="placement-hub" id="companyPlacementHub">
+
+    <div class="placement-heading">
+        <div>
+            <span class="placement-label">CAREER READINESS</span>
+            <h2>Company Placement Preparation</h2>
+            <p>Prepare for recruitment processes at leading technology companies.</p>
+        </div>
+    </div>
+
+    <div class="placement-controls">
+
+        <input
+            type="search"
+            id="placementCompanySearch"
+            placeholder="Search companies..."
+        >
+
+        <select id="placementCompanyGroup">
+            <option value="all">All Companies</option>
+            <option value="IT Services">IT Services</option>
+            <option value="Product Companies">Product Companies</option>
+            <option value="Indian Technology">Indian Technology</option>
+        </select>
+
+    </div>
+
+    <div
+        class="placement-company-grid"
+        id="placementCompanyGrid">
+    </div>
+
+    <div
+        class="placement-workspace"
+        id="placementWorkspace">
+
+        <div class="placement-empty">
+            <h3>Select a Company</h3>
+            <p>Choose a company above to start preparing.</p>
+        </div>
+
+    </div>
+
+    <p class="placement-disclaimer">
+        Recruitment stages and eligibility vary by role and hiring drive.
+        Always verify current requirements through official company notifications.
+    </p>
+
+</section>
+
+<!-- END COMPANY PLACEMENT PREPARATION -->
+
+
+
+<!-- LEARNING STATS SECTION -->
+
 <section class="learning-stats">
 
     <div class="stats-header">
@@ -575,12 +631,10 @@
 
     <div class="stats-grid">
 
-        <!-- Completed Learning Items -->
         <div class="stat-card">
             <div class="stat-icon blue">
                 <i class="fa-solid fa-book-open"></i>
             </div>
-
             <div class="stat-info">
                 <span>LEARNING ITEMS COMPLETED</span>
                 <strong id="completedCourses">--</strong>
@@ -588,12 +642,10 @@
             </div>
         </div>
 
-        <!-- In Progress -->
         <div class="stat-card">
             <div class="stat-icon purple">
                 <i class="fa-solid fa-spinner"></i>
             </div>
-
             <div class="stat-info">
                 <span>IN PROGRESS</span>
                 <strong id="inProgressCourses">--</strong>
@@ -601,12 +653,10 @@
             </div>
         </div>
 
-        <!-- Not Started -->
         <div class="stat-card">
             <div class="stat-icon orange">
                 <i class="fa-solid fa-bookmark"></i>
             </div>
-
             <div class="stat-info">
                 <span>NOT STARTED</span>
                 <strong id="notStartedCourses">--</strong>
@@ -614,12 +664,10 @@
             </div>
         </div>
 
-        <!-- Overall Progress -->
         <div class="stat-card">
             <div class="stat-icon green">
                 <i class="fa-solid fa-chart-line"></i>
             </div>
-
             <div class="stat-info">
                 <span>OVERALL PROGRESS</span>
                 <strong id="overallLearningProgress">--%</strong>
@@ -628,8 +676,11 @@
         </div>
 
     </div>
+
 </section>
+
 <!-- END LEARNING STATS SECTION -->
+
 
 
             <!-- ==================================================
@@ -1650,6 +1701,7 @@
 
 
 <script src="learning.js"></script>
+<script src="placement-prep.js"></script>
 
 </body>
 

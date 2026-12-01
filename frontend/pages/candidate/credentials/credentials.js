@@ -1,1175 +1,681 @@
 "use strict";
 
+/* =========================================================
+   DEVRECRUIT AI - CREDENTIALS & BLOCKCHAIN VERIFICATION
+========================================================= */
+
 document.addEventListener("DOMContentLoaded", () => {
-
     initializeSidebar();
-    initializeCredentialFilters();
-    initializeCredentialSearch();
-    initializeCredentialActions();
-    initializeVerification();
-    initializeAIAdvisor();
     initializeLogout();
-
-    updateCredentialCount();
-
+    initializeSharing();
+    initializeHeroVerification();
+    initializeCredentialAdvisor();
+    initializeCredentialUpload();
+    initializeQuickVerification();
+    initializeCredentialFilters();
+    loadCertificates();
 });
 
+/* =========================================================
+   CONFIGURATION
+========================================================= */
 
-/* =======================================================
+const API_BASE = "http://127.0.0.1:8000/api/blockchain/certificates";
+
+function getAuthToken() {
+    return (
+        sessionStorage.getItem("devrecruit_candidate_token") ||
+        sessionStorage.getItem("access_token") ||
+        localStorage.getItem("devrecruit_candidate_token") ||
+        localStorage.getItem("access_token") ||
+        localStorage.getItem("token")
+    );
+}
+
+async function apiRequest(path, options = {}) {
+    const token = getAuthToken();
+
+    if (!token) {
+        throw new Error("Please log in with your candidate account.");
+    }
+
+    const headers = {
+        ...(options.headers || {}),
+        Authorization: `Bearer ${token}`
+    };
+
+    if (options.body && !(options.body instanceof FormData)) {
+        headers["Content-Type"] = "application/json";
+    }
+
+    const response = await fetch(`${API_BASE}${path}`, {
+        ...options,
+        headers
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+        throw new Error(
+            data.detail ||
+            data.message ||
+            `Server error (${response.status})`
+        );
+    }
+
+    return data;
+}
+
+/* =========================================================
    SIDEBAR
-======================================================= */
+========================================================= */
 
 function initializeSidebar() {
+    const sidebar = document.getElementById("candidateSidebar");
+    const overlay = document.getElementById("sidebarOverlay");
+    const menuButton = document.getElementById("mobileMenuButton");
+    const closeButton = document.getElementById("sidebarClose");
 
-    const sidebar =
-        document.getElementById("candidateSidebar");
-
-    const overlay =
-        document.getElementById("sidebarOverlay");
-
-    const menuButton =
-        document.getElementById("mobileMenuButton");
-
-    const closeButton =
-        document.getElementById("sidebarClose");
-
-
-    if (!sidebar || !overlay) {
-        return;
-    }
-
+    if (!sidebar || !overlay) return;
 
     function openSidebar() {
-
         sidebar.classList.add("open");
-
         overlay.classList.add("active");
-
         document.body.style.overflow = "hidden";
-
     }
-
 
     function closeSidebar() {
-
         sidebar.classList.remove("open");
-
         overlay.classList.remove("active");
-
         document.body.style.overflow = "";
-
     }
 
+    menuButton?.addEventListener("click", openSidebar);
+    closeButton?.addEventListener("click", closeSidebar);
+    overlay.addEventListener("click", closeSidebar);
 
-    if (menuButton) {
-
-        menuButton.addEventListener(
-            "click",
-            openSidebar
-        );
-
-    }
-
-
-    if (closeButton) {
-
-        closeButton.addEventListener(
-            "click",
-            closeSidebar
-        );
-
-    }
-
-
-    overlay.addEventListener(
-        "click",
-        closeSidebar
-    );
-
-
-    document.querySelectorAll(
-        ".candidate-sidebar .nav-item"
-    ).forEach(item => {
-
-        item.addEventListener(
-            "click",
-            () => {
-
+    document.querySelectorAll(".candidate-sidebar .nav-item")
+        .forEach(item => {
+            item.addEventListener("click", () => {
                 if (window.innerWidth <= 900) {
                     closeSidebar();
                 }
+            });
+        });
 
-            }
-        );
-
+    window.addEventListener("resize", () => {
+        if (window.innerWidth > 900) closeSidebar();
     });
-
-
-    window.addEventListener(
-        "resize",
-        () => {
-
-            if (window.innerWidth > 900) {
-                closeSidebar();
-            }
-
-        }
-    );
-
 }
 
+/* =========================================================
+   STATUS MESSAGES
+========================================================= */
 
-/* =======================================================
-   CREDENTIAL FILTERS
-======================================================= */
+function showMessage(elementId, message, isError = false) {
+    const element = document.getElementById(elementId);
+
+    if (!element) return;
+
+    element.textContent = message;
+    element.style.color = isError ? "#ff7777" : "#65d6a0";
+}
+
+/* =========================================================
+   UPLOAD CERTIFICATE
+========================================================= */
+
+function initializeCredentialUpload() {
+    const fileInput = document.getElementById("certificateFile");
+    const uploadButton = document.getElementById("uploadCertificateButton");
+
+    if (!fileInput || !uploadButton) return;
+
+    uploadButton.addEventListener("click", async () => {
+        const file = fileInput.files?.[0];
+
+        if (!file) {
+            showMessage(
+                "certificateUploadMessage",
+                "Please select a certificate first.",
+                true
+            );
+            return;
+        }
+
+        const allowedTypes = [
+            "application/pdf",
+            "image/png",
+            "image/jpeg"
+        ];
+
+        if (!allowedTypes.includes(file.type)) {
+            showMessage(
+                "certificateUploadMessage",
+                "Only PDF, PNG and JPG files are supported.",
+                true
+            );
+            return;
+        }
+
+        const MAX_FILE_SIZE = 10 * 1024 * 1024;
+
+        if (file.size > MAX_FILE_SIZE) {
+            showMessage(
+                "certificateUploadMessage",
+                "File size must be below 10 MB.",
+                true
+            );
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append("file", file);
+
+        uploadButton.disabled = true;
+        uploadButton.textContent = "Uploading...";
+
+        try {
+            const result = await apiRequest("/upload", {
+                method: "POST",
+                body: formData
+            });
+
+            showMessage(
+                "certificateUploadMessage",
+                `Certificate uploaded successfully. ID: ${result.certificate_id || result.id || "Created"}`
+            );
+
+            fileInput.value = "";
+
+            await loadCertificates();
+
+        } catch (error) {
+            showMessage(
+                "certificateUploadMessage",
+                error.message,
+                true
+            );
+        } finally {
+            uploadButton.disabled = false;
+            uploadButton.innerHTML =
+                '<i class="fa-solid fa-cloud-arrow-up"></i> Upload Certificate';
+        }
+    });
+}
+
+/* =========================================================
+   LOAD CERTIFICATES FROM BACKEND
+========================================================= */
+
+async function loadCertificates() {
+    const grid = document.getElementById("credentialGrid");
+    const emptyState = document.getElementById("credentialEmpty");
+
+    if (!grid) return;
+
+    if (!getAuthToken()) {
+        grid.replaceChildren();
+
+        if (emptyState) {
+            emptyState.classList.add("visible");
+        }
+
+        showMessage(
+            "certificateUploadMessage",
+            "Please log in to view and upload certificates.",
+            true
+        );
+
+        updateCredentialStats([]);
+        return;
+    }
+
+    try {
+        const result = await apiRequest("/my-certificates");
+
+        const certificates = Array.isArray(result)
+            ? result
+            : (result.certificates || []);
+
+        grid.replaceChildren();
+
+        certificates.forEach(certificate => {
+            grid.appendChild(createCertificateCard(certificate));
+        });
+
+        if (emptyState) {
+            emptyState.classList.toggle(
+                "visible",
+                certificates.length === 0
+            );
+        }
+
+        updateCredentialStats(certificates);
+        applyCredentialFilters();
+
+    } catch (error) {
+        showMessage(
+            "certificateUploadMessage",
+            `Could not load certificates: ${error.message}`,
+            true
+        );
+    }
+}
+
+/* =========================================================
+   CREATE CERTIFICATE CARD
+========================================================= */
+
+function createCertificateCard(certificate) {
+    const card = document.createElement("article");
+    card.className = "credential-card";
+
+    const certificateId =
+        certificate.certificate_id ||
+        certificate.id ||
+        "";
+
+    const filename =
+        certificate.filename ||
+        certificate.original_filename ||
+        certificate.name ||
+        "Certificate";
+
+    const transactionHash =
+        certificate.transaction_hash ||
+        certificate.tx_hash ||
+        "Not available";
+
+    const verified = Boolean(
+        certificate.blockchain_verified ??
+        certificate.verified ??
+        false
+    );
+
+    card.dataset.status = verified ? "verified" : "pending";
+    card.dataset.title = filename.toLowerCase();
+
+    const top = document.createElement("div");
+    top.className = "credential-top";
+
+    const icon = document.createElement("div");
+    icon.className = "credential-logo blue";
+    icon.innerHTML = '<i class="fa-solid fa-certificate"></i>';
+
+    const badge = document.createElement("span");
+    badge.className = verified ? "verified-badge" : "pending-badge";
+    badge.textContent = verified ? "Verified" : "Pending";
+
+    top.append(icon, badge);
+
+    const body = document.createElement("div");
+    body.className = "credential-body";
+
+    const type = document.createElement("span");
+    type.className = "credential-type";
+    type.textContent = "UPLOADED CERTIFICATE";
+
+    const title = document.createElement("h4");
+    title.textContent = filename;
+
+    const description = document.createElement("p");
+    description.textContent = verified
+        ? "Certificate has a matching blockchain verification record."
+        : "Certificate uploaded. Verification status is pending.";
+
+    const details = document.createElement("div");
+    details.className = "credential-details";
+
+    const issued = document.createElement("div");
+    const issuedLabel = document.createElement("span");
+    issuedLabel.textContent = "UPLOADED";
+
+    const issuedValue = document.createElement("strong");
+    issuedValue.textContent = certificate.created_at
+        ? new Date(certificate.created_at).toLocaleDateString()
+        : "Date unavailable";
+
+    issued.append(issuedLabel, issuedValue);
+
+    const status = document.createElement("div");
+    const statusLabel = document.createElement("span");
+    statusLabel.textContent = "STATUS";
+
+    const statusValue = document.createElement("strong");
+    statusValue.textContent = verified ? "Verified" : "Pending";
+
+    status.append(statusLabel, statusValue);
+    details.append(issued, status);
+
+    const idBox = document.createElement("div");
+    idBox.className = "credential-id";
+
+    const idLabel = document.createElement("span");
+    idLabel.textContent = "Certificate ID";
+
+    const idValue = document.createElement("strong");
+    idValue.textContent = certificateId || "Not available";
+
+    idBox.append(idLabel, idValue);
+
+    const transaction = document.createElement("p");
+    transaction.textContent = `Transaction: ${transactionHash}`;
+
+    const actions = document.createElement("div");
+    actions.className = "credential-actions";
+
+    const verifyButton = document.createElement("button");
+    verifyButton.type = "button";
+    verifyButton.className = "verify-credential";
+    verifyButton.innerHTML =
+        '<i class="fa-solid fa-shield-halved"></i> Verify';
+
+    verifyButton.disabled = !certificateId;
+
+    verifyButton.addEventListener("click", async () => {
+        await verifyCertificate(certificateId, verifyButton);
+    });
+
+    actions.appendChild(verifyButton);
+
+    body.append(type, title, description, details, idBox, transaction, actions);
+    card.append(top, body);
+
+    return card;
+}
+
+/* =========================================================
+   VERIFY CERTIFICATE THROUGH BACKEND
+========================================================= */
+
+async function verifyCertificate(certificateId, button = null) {
+    if (!certificateId) {
+        showMessage(
+            "quickVerificationMessage",
+            "Certificate ID is missing.",
+            true
+        );
+        return;
+    }
+
+    const originalText = button ? button.textContent : "";
+
+    if (button) {
+        button.disabled = true;
+        button.textContent = "Checking...";
+    }
+
+    try {
+        const result = await apiRequest(
+            `/${encodeURIComponent(certificateId)}/verify`,
+            { method: "POST" }
+        );
+
+        const verified = Boolean(
+            result.blockchain_verified ??
+            result.verified ??
+            false
+        );
+
+        const message = verified
+            ? "Certificate successfully verified against its blockchain record."
+            : "Certificate verification failed.";
+
+        showMessage(
+            "quickVerificationMessage",
+            message,
+            !verified
+        );
+
+        if (button) {
+            button.textContent = verified
+                ? "Verified"
+                : "Verification Failed";
+        }
+
+        await loadCertificates();
+
+    } catch (error) {
+        showMessage(
+            "quickVerificationMessage",
+            error.message,
+            true
+        );
+
+        if (button) {
+            button.textContent = "Retry Verification";
+        }
+    } finally {
+        if (button && button.textContent !== "Verified") {
+            button.disabled = false;
+        }
+    }
+}
+
+/* =========================================================
+   QUICK VERIFICATION
+========================================================= */
+
+function initializeQuickVerification() {
+    const input = document.getElementById("verificationInput");
+    const button = document.getElementById("quickVerifyButton");
+
+    if (!input || !button) return;
+
+    async function performVerification() {
+        const certificateId = input.value.trim();
+
+        if (!certificateId) {
+            showMessage(
+                "quickVerificationMessage",
+                "Please enter a certificate ID.",
+                true
+            );
+            input.focus();
+            return;
+        }
+
+        await verifyCertificate(certificateId, button);
+    }
+
+    button.addEventListener("click", performVerification);
+
+    input.addEventListener("keydown", event => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            performVerification();
+        }
+    });
+}
+
+/* =========================================================
+   FILTERS AND SEARCH
+========================================================= */
 
 function initializeCredentialFilters() {
+    document.querySelectorAll(".credential-tab").forEach(tab => {
+        tab.addEventListener("click", () => {
+            document.querySelectorAll(".credential-tab")
+                .forEach(item => item.classList.remove("active"));
 
-    const tabs =
-        document.querySelectorAll(
-            ".credential-tab"
-        );
-
-
-    if (!tabs.length) {
-        return;
-    }
-
-
-    tabs.forEach(tab => {
-
-        tab.addEventListener(
-            "click",
-            () => {
-
-                tabs.forEach(item => {
-
-                    item.classList.remove(
-                        "active"
-                    );
-
-                });
-
-
-                tab.classList.add("active");
-
-
-                applyCredentialFilters();
-
-            }
-        );
-
+            tab.classList.add("active");
+            applyCredentialFilters();
+        });
     });
 
+    document.getElementById("credentialSearch")
+        ?.addEventListener("input", applyCredentialFilters);
 }
-
-
-/* =======================================================
-   SEARCH
-======================================================= */
-
-function initializeCredentialSearch() {
-
-    const searchInput =
-        document.getElementById(
-            "credentialSearch"
-        );
-
-
-    if (!searchInput) {
-        return;
-    }
-
-
-    searchInput.addEventListener(
-        "input",
-        applyCredentialFilters
-    );
-
-}
-
-
-/* =======================================================
-   FILTER CREDENTIALS
-======================================================= */
 
 function applyCredentialFilters() {
+    const activeTab = document.querySelector(".credential-tab.active");
+    const searchInput = document.getElementById("credentialSearch");
 
-    const activeTab =
-        document.querySelector(
-            ".credential-tab.active"
-        );
+    const selectedStatus = activeTab?.dataset.status || "all";
+    const searchTerm = searchInput?.value.trim().toLowerCase() || "";
 
-
-    const searchInput =
-        document.getElementById(
-            "credentialSearch"
-        );
-
-
-    const cards =
-        document.querySelectorAll(
-            ".credential-card"
-        );
-
-
-    const emptyState =
-        document.getElementById(
-            "credentialEmpty"
-        );
-
-
-    const selectedStatus =
-        activeTab
-            ? activeTab.dataset.status
-            : "all";
-
-
-    const searchTerm =
-        searchInput
-            ? searchInput.value
-                .trim()
-                .toLowerCase()
-            : "";
-
-
-    let visibleCards = 0;
-
-
-    cards.forEach(card => {
-
-        const status =
-            card.dataset.status || "";
-
-
-        const title =
-            card.dataset.title ||
-            card.innerText ||
-            "";
-
-
-        const matchesStatus =
-            selectedStatus === "all" ||
-            status === selectedStatus;
-
-
-        const matchesSearch =
-            searchTerm === "" ||
-            title
-                .toLowerCase()
-                .includes(searchTerm);
-
-
-        if (
-            matchesStatus &&
-            matchesSearch
-        ) {
-
-            card.style.display = "";
-
-            visibleCards++;
-
-        } else {
-
-            card.style.display = "none";
-
-        }
-
-    });
-
-
-    if (emptyState) {
-
-        if (visibleCards === 0) {
-
-            emptyState.classList.add(
-                "visible"
-            );
-
-        } else {
-
-            emptyState.classList.remove(
-                "visible"
-            );
-
-        }
-
-    }
-
-
-    updateCredentialCount();
-
-}
-
-
-/* =======================================================
-   COUNT
-======================================================= */
-
-function updateCredentialCount() {
-
-    const countElement =
-        document.getElementById(
-            "credentialCount"
-        );
-
-
-    if (!countElement) {
-        return;
-    }
-
-
-    const cards =
-        document.querySelectorAll(
-            ".credential-card"
-        );
-
+    const cards = document.querySelectorAll(".credential-card");
+    const emptyState = document.getElementById("credentialEmpty");
 
     let visibleCount = 0;
 
-
     cards.forEach(card => {
+        const status = card.dataset.status || "";
+        const title = card.dataset.title || card.textContent.toLowerCase();
 
-        if (
-            card.style.display !== "none"
-        ) {
+        const matchesStatus =
+            selectedStatus === "all" || status === selectedStatus;
 
-            visibleCount++;
+        const matchesSearch = title.includes(searchTerm);
 
-        }
+        const visible = matchesStatus && matchesSearch;
 
+        card.style.display = visible ? "" : "none";
+
+        if (visible) visibleCount++;
     });
 
-
-    countElement.textContent =
-        `${visibleCount} credential${visibleCount === 1 ? "" : "s"}`;
-
-}
-
-
-/* =======================================================
-   CREDENTIAL ACTIONS
-======================================================= */
-
-function initializeCredentialActions() {
-
-    const viewButtons =
-        document.querySelectorAll(
-            ".view-credential"
-        );
-
-
-    const verifyButtons =
-        document.querySelectorAll(
-            ".verify-credential"
-        );
-
-
-    const pendingButtons =
-        document.querySelectorAll(
-            ".pending-action"
-        );
-
-
-    const copyButtons =
-        document.querySelectorAll(
-            ".copy-id"
-        );
-
-
-    viewButtons.forEach(button => {
-
-        button.addEventListener(
-            "click",
-            () => {
-
-                const credential =
-                    button.dataset.credential ||
-                    "Credential";
-
-
-                showToast(
-                    "Credential Details",
-                    `${credential} details are ready to view.`,
-                    "fa-solid fa-certificate"
-                );
-
-            }
-        );
-
-    });
-
-
-    verifyButtons.forEach(button => {
-
-        button.addEventListener(
-            "click",
-            () => {
-
-                const credential =
-                    button.dataset.credential ||
-                    "Credential";
-
-
-                verifyCredential(
-                    credential,
-                    button
-                );
-
-            }
-        );
-
-    });
-
-
-    pendingButtons.forEach(button => {
-
-        button.addEventListener(
-            "click",
-            () => {
-
-                const credential =
-                    button.dataset.credential ||
-                    "Credential";
-
-
-                showToast(
-                    "Verification Pending",
-                    `${credential} is currently waiting for verification.`,
-                    "fa-solid fa-clock"
-                );
-
-            }
-        );
-
-    });
-
-
-    copyButtons.forEach(button => {
-
-        button.addEventListener(
-            "click",
-            () => {
-
-                const id =
-                    button.dataset.id;
-
-
-                if (!id) {
-                    return;
-                }
-
-
-                copyVerificationId(
-                    id,
-                    button
-                );
-
-            }
-        );
-
-    });
-
-}
-
-
-/* =======================================================
-   VERIFY CREDENTIAL
-======================================================= */
-
-function verifyCredential(
-    credential,
-    button
-) {
-
-    if (!button) {
-        return;
+    if (emptyState) {
+        emptyState.classList.toggle("visible", visibleCount === 0);
     }
 
+    const countElement = document.getElementById("credentialCount");
 
-    const originalHTML =
-        button.innerHTML;
+    if (countElement) {
+        countElement.textContent =
+            `${visibleCount} credential${visibleCount === 1 ? "" : "s"}`;
+    }
+}
 
+/* =========================================================
+   UPDATE STATS
+========================================================= */
 
-    button.disabled = true;
+function updateCredentialStats(certificates) {
+    const total = certificates.length;
 
+    const verified = certificates.filter(cert =>
+        Boolean(cert.blockchain_verified ?? cert.verified ?? false)
+    ).length;
 
-    button.innerHTML = `
-        <i class="fa-solid fa-spinner fa-spin"></i>
-        Checking
-    `;
+    const pending = total - verified;
 
+    const onChain = certificates.filter(cert =>
+        Boolean(cert.transaction_hash || cert.tx_hash)
+    ).length;
 
-    setTimeout(
-        () => {
+    setText("verifiedCount", verified);
+    setText("onChainCount", onChain);
+    setText("storedCount", total);
+    setText("pendingCount", pending);
+    setText("storageCount", total);
 
-            button.disabled = false;
-
-            button.innerHTML =
-                originalHTML;
-
-
-            showToast(
-                "Credential Verified",
-                `${credential} passed the verification check.`,
-                "fa-solid fa-shield-check"
-            );
-
-        },
-        1200
+    setText(
+        "storagePercentage",
+        total > 0 ? "100%" : "0%"
     );
 
-}
+    const bar = document.getElementById("storageBar");
 
-
-/* =======================================================
-   COPY VERIFICATION ID
-======================================================= */
-
-function copyVerificationId(
-    verificationId,
-    button
-) {
-
-    if (
-        !navigator.clipboard ||
-        !navigator.clipboard.writeText
-    ) {
-
-        showToast(
-            "Verification ID",
-            verificationId,
-            "fa-solid fa-fingerprint"
-        );
-
-        return;
+    if (bar) {
+        bar.style.width = total > 0 ? "100%" : "0%";
     }
 
-
-    navigator.clipboard
-        .writeText(verificationId)
-        .then(() => {
-
-            const originalHTML =
-                button.innerHTML;
-
-
-            button.innerHTML =
-                `<i class="fa-solid fa-check"></i>`;
-
-
-            showToast(
-                "Copied",
-                `${verificationId} copied to clipboard.`,
-                "fa-solid fa-copy"
-            );
-
-
-            setTimeout(
-                () => {
-
-                    button.innerHTML =
-                        originalHTML;
-
-                },
-                1200
-            );
-
-        })
-        .catch(() => {
-
-            showToast(
-                "Verification ID",
-                verificationId,
-                "fa-solid fa-fingerprint"
-            );
-
-        });
-
-}
-
-
-/* =======================================================
-   QUICK VERIFICATION
-======================================================= */
-
-function initializeVerification() {
-
-    const input =
-        document.getElementById(
-            "verificationInput"
-        );
-
-
-    const button =
-        document.getElementById(
-            "quickVerifyButton"
-        );
-
-
-    if (!input || !button) {
-        return;
-    }
-
-
-    function performVerification() {
-
-        const value =
-            input.value
-                .trim()
-                .toUpperCase();
-
-
-        if (!value) {
-
-            showToast(
-                "Verification ID Required",
-                "Enter a credential verification ID first.",
-                "fa-solid fa-circle-exclamation"
-            );
-
-            input.focus();
-
-            return;
-        }
-
-
-        button.disabled = true;
-
-
-        button.innerHTML =
-            `<i class="fa-solid fa-spinner fa-spin"></i>`;
-
-
-        setTimeout(
-            () => {
-
-                button.disabled = false;
-
-                button.innerHTML =
-                    `<i class="fa-solid fa-arrow-right"></i>`;
-
-
-                const validIds = [
-                    "DR-PY-8F42A1",
-                    "DR-API-71C92B",
-                    "DR-SQL-53D82C",
-                    "DR-ML-29E51F"
-                ];
-
-
-                if (
-                    validIds.includes(value)
-                ) {
-
-                    showToast(
-                        "Credential Verified",
-                        `${value} is a valid registered credential.`,
-                        "fa-solid fa-circle-check"
-                    );
-
-                } else {
-
-                    showToast(
-                        "Verification Result",
-                        `${value} could not be matched with the current registered credentials.`,
-                        "fa-solid fa-circle-exclamation"
-                    );
-
-                }
-
-            },
-            1000
-        );
-
-    }
-
-
-    button.addEventListener(
-        "click",
-        performVerification
+    setText(
+        "credentialCount",
+        `${total} credential${total === 1 ? "" : "s"}`
     );
-
-
-    input.addEventListener(
-        "keydown",
-        event => {
-
-            if (event.key === "Enter") {
-
-                event.preventDefault();
-
-                performVerification();
-
-            }
-
-        }
-    );
-
 }
 
+function setText(id, value) {
+    const element = document.getElementById(id);
 
-/* =======================================================
+    if (element) {
+        element.textContent = String(value);
+    }
+}
+
+/* =========================================================
    HERO VERIFY BUTTON
-======================================================= */
+========================================================= */
 
-const heroVerifyButton =
-    document.getElementById(
-        "verifyCredentialButton"
-    );
+function initializeHeroVerification() {
+    const button = document.getElementById("verifyCredentialButton");
+    const input = document.getElementById("verificationInput");
 
-
-if (heroVerifyButton) {
-
-    heroVerifyButton.addEventListener(
-        "click",
-        () => {
-
-            const input =
-                document.getElementById(
-                    "verificationInput"
-                );
-
-
-            if (input) {
-
-                input.focus();
-
-                input.scrollIntoView({
-                    behavior: "smooth",
-                    block: "center"
-                });
-
-            }
-
-
-            showToast(
-                "Credential Verification",
-                "Enter a verification ID to check its authenticity.",
-                "fa-solid fa-shield-halved"
-            );
-
-        }
-    );
-
+    button?.addEventListener("click", () => {
+        input?.focus();
+        input?.scrollIntoView({
+            behavior: "smooth",
+            block: "center"
+        });
+    });
 }
 
+/* =========================================================
+   SHARE PROFILE
+========================================================= */
 
-/* =======================================================
-   SHARE VERIFICATION
-======================================================= */
+function initializeSharing() {
+    const button = document.getElementById("shareProfileButton");
 
-const shareProfileButton =
-    document.getElementById(
-        "shareProfileButton"
-    );
+    button?.addEventListener("click", async () => {
+        const shareData = {
+            title: "DevRecruit Verified Profile",
+            text: "View my developer credentials on DevRecruit AI.",
+            url: window.location.href
+        };
 
-
-if (shareProfileButton) {
-
-    shareProfileButton.addEventListener(
-        "click",
-        async () => {
-
-            const shareData = {
-
-                title:
-                    "DevRecruit Verified Profile",
-
-                text:
-                    "View my verified developer credentials on DevRecruit AI.",
-
-                url:
-                    window.location.href
-
-            };
-
-
-            if (
-                navigator.share
-            ) {
-
-                try {
-
-                    await navigator.share(
-                        shareData
-                    );
-
-                    showToast(
-                        "Profile Shared",
-                        "Your verification profile was shared successfully.",
-                        "fa-solid fa-share-nodes"
-                    );
-
-                } catch (error) {
-
-                    if (
-                        error.name !==
-                        "AbortError"
-                    ) {
-
-                        showToast(
-                            "Share Cancelled",
-                            "The sharing window was closed.",
-                            "fa-solid fa-circle-info"
-                        );
-
-                    }
-
-                }
-
-                return;
-            }
-
-
-            if (
-                navigator.clipboard
-            ) {
-
-                try {
-
-                    await navigator.clipboard.writeText(
-                        window.location.href
-                    );
-
-
-                    showToast(
-                        "Verification Link Copied",
-                        "Your verification profile link is ready to share.",
-                        "fa-solid fa-link"
-                    );
-
-                } catch (error) {
-
-                    showToast(
-                        "Share Profile",
-                        "Your verification profile is ready to share.",
-                        "fa-solid fa-share-nodes"
-                    );
-
-                }
-
+        try {
+            if (navigator.share) {
+                await navigator.share(shareData);
+            } else if (navigator.clipboard) {
+                await navigator.clipboard.writeText(window.location.href);
+                alert("Profile link copied.");
             } else {
-
-                showToast(
-                    "Share Profile",
-                    "Your verification profile is ready to share.",
-                    "fa-solid fa-share-nodes"
-                );
-
+                alert("Sharing is not supported in this browser.");
             }
-
+        } catch (error) {
+            if (error.name !== "AbortError") {
+                alert("Unable to share the profile.");
+            }
         }
-    );
-
+    });
 }
 
-
-/* =======================================================
+/* =========================================================
    AI ADVISOR
-======================================================= */
+========================================================= */
 
-function initializeAIAdvisor() {
+function initializeCredentialAdvisor() {
+    const button = document.getElementById("credentialAdvisorButton");
 
-    const button =
-        document.getElementById(
-            "credentialAdvisorButton"
+    button?.addEventListener("click", () => {
+        alert(
+            "Add relevant cloud, system design and technical certificates to strengthen your developer profile."
         );
-
-
-    if (!button) {
-        return;
-    }
-
-
-    button.addEventListener(
-        "click",
-        () => {
-
-            const originalHTML =
-                button.innerHTML;
-
-
-            button.disabled = true;
-
-
-            button.innerHTML = `
-                <i class="fa-solid fa-spinner fa-spin"></i>
-                Analyzing
-            `;
-
-
-            setTimeout(
-                () => {
-
-                    button.disabled = false;
-
-                    button.innerHTML =
-                        originalHTML;
-
-
-                    showToast(
-                        "AI Credential Recommendation",
-                        "Cloud Engineering and System Design are the strongest next credentials for your target developer profile.",
-                        "fa-solid fa-wand-magic-sparkles"
-                    );
-
-                },
-                1100
-            );
-
-        }
-    );
-
+    });
 }
 
-
-/* =======================================================
-   TOAST
-======================================================= */
-
-function showToast(
-    title,
-    message,
-    icon = "fa-solid fa-circle-info"
-) {
-
-    let toast =
-        document.querySelector(
-            ".credentials-toast"
-        );
-
-
-    if (!toast) {
-
-        toast =
-            document.createElement("div");
-
-        toast.className =
-            "credentials-toast";
-
-
-        toast.innerHTML = `
-
-            <div class="toast-icon">
-                <i></i>
-            </div>
-
-            <div class="toast-content">
-
-                <strong></strong>
-
-                <span></span>
-
-            </div>
-
-            <button
-                type="button"
-                aria-label="Close notification"
-            >
-
-                <i class="fa-solid fa-xmark"></i>
-
-            </button>
-
-        `;
-
-
-        document.body.appendChild(
-            toast
-        );
-
-
-        const closeButton =
-            toast.querySelector(
-                "> button"
-            );
-
-
-        closeButton.addEventListener(
-            "click",
-            () => hideToast(toast)
-        );
-
-    }
-
-
-    const iconElement =
-        toast.querySelector(
-            ".toast-icon i"
-        );
-
-
-    const titleElement =
-        toast.querySelector(
-            ".toast-content strong"
-        );
-
-
-    const messageElement =
-        toast.querySelector(
-            ".toast-content span"
-        );
-
-
-    iconElement.className =
-        icon;
-
-
-    titleElement.textContent =
-        title;
-
-
-    messageElement.textContent =
-        message;
-
-
-    toast.classList.add("show");
-
-
-    clearTimeout(
-        toast.hideTimer
-    );
-
-
-    toast.hideTimer =
-        setTimeout(
-            () => hideToast(toast),
-            4000
-        );
-
-}
-
-
-/* =======================================================
-   HIDE TOAST
-======================================================= */
-
-function hideToast(toast) {
-
-    if (!toast) {
-        return;
-    }
-
-
-    toast.classList.remove(
-        "show"
-    );
-
-}
-
-
-/* =======================================================
+/* =========================================================
    LOGOUT
-======================================================= */
+========================================================= */
 
 function initializeLogout() {
+    const button = document.getElementById("logoutButton");
 
-    const logoutButton =
-        document.getElementById(
-            "logoutButton"
-        );
+    button?.addEventListener("click", () => {
+        if (!confirm("Are you sure you want to sign out?")) return;
 
+        sessionStorage.removeItem("devrecruit_candidate_token");
+        sessionStorage.removeItem("access_token");
 
-    if (!logoutButton) {
-        return;
-    }
+        localStorage.removeItem("devrecruit_candidate_token");
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("token");
 
-
-    logoutButton.addEventListener(
-        "click",
-        () => {
-
-            const confirmed =
-                window.confirm(
-                    "Are you sure you want to sign out?"
-                );
-
-
-            if (!confirmed) {
-                return;
-            }
-
-
-            try {
-
-                sessionStorage.clear();
-
-            } catch (error) {
-
-                console.warn(
-                    "Session storage could not be cleared.",
-                    error
-                );
-
-            }
-
-
-            showToast(
-                "Signed Out",
-                "Redirecting to role selection.",
-                "fa-solid fa-right-from-bracket"
-            );
-
-
-            setTimeout(
-                () => {
-
-                    window.location.href =
-                        "../../auth/role-selection/index.html";
-
-                },
-                900
-            );
-
-        }
-    );
-
-}
-
-
-/* =======================================================
-   ACTIVE NAVIGATION
-======================================================= */
-
-function setActiveNavigation() {
-
-    const currentPage =
-        window.location.pathname
-            .toLowerCase();
-
-
-    document.querySelectorAll(
-        ".candidate-sidebar .nav-item"
-    ).forEach(item => {
-
-        const href =
-            item.getAttribute("href");
-
-
-        if (!href) {
-            return;
-        }
-
-
-        if (
-            currentPage.includes(
-                "credentials"
-            ) &&
-            href.includes(
-                "credentials"
-            )
-        ) {
-
-            item.classList.add(
-                "active"
-            );
-
-        }
-
+        window.location.href =
+            "../../auth/role-selection/index.html";
     });
-
 }
-
-
-setActiveNavigation();

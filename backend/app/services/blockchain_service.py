@@ -1,3 +1,4 @@
+
 import json
 import os
 from pathlib import Path
@@ -11,11 +12,8 @@ from web3 import Web3
 # =======================================================
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
-
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
-
-# Load backend/.env
 load_dotenv(BACKEND_ROOT / ".env")
 
 
@@ -28,16 +26,10 @@ RPC_URL = os.getenv(
     "http://127.0.0.1:8545"
 )
 
-PRIVATE_KEY = os.getenv(
-    "BLOCKCHAIN_PRIVATE_KEY"
-)
-
-CONTRACT_ADDRESS = os.getenv(
-    "CERTIFICATE_CONTRACT_ADDRESS"
-)
+PRIVATE_KEY = os.getenv("BLOCKCHAIN_PRIVATE_KEY")
+CONTRACT_ADDRESS = os.getenv("CERTIFICATE_CONTRACT_ADDRESS")
 
 
-# Artifact is in project-root/blockchain
 ARTIFACT_PATH = (
     PROJECT_ROOT
     / "blockchain"
@@ -67,31 +59,31 @@ def _get_blockchain_objects():
             f"Contract artifact not found: {ARTIFACT_PATH}"
         )
 
-    with ARTIFACT_PATH.open(
-        "r",
-        encoding="utf-8"
-    ) as file:
+    with ARTIFACT_PATH.open("r", encoding="utf-8") as file:
         artifact = json.load(file)
 
-    web3 = Web3(
-        Web3.HTTPProvider(RPC_URL)
-    )
+    web3 = Web3(Web3.HTTPProvider(RPC_URL))
 
     if not web3.is_connected():
         raise ConnectionError(
             f"Unable to connect to blockchain at {RPC_URL}"
         )
 
-    account = web3.eth.account.from_key(
-        PRIVATE_KEY
-    )
+    account = web3.eth.account.from_key(PRIVATE_KEY)
 
     contract = web3.eth.contract(
-        address=Web3.to_checksum_address(
-            CONTRACT_ADDRESS
-        ),
+        address=Web3.to_checksum_address(CONTRACT_ADDRESS),
         abi=artifact["abi"]
     )
+
+    deployed_code = web3.eth.get_code(
+        Web3.to_checksum_address(CONTRACT_ADDRESS)
+    )
+
+    if not deployed_code:
+        raise RuntimeError(
+            "No smart contract found at the configured address."
+        )
 
     return web3, account, contract
 
@@ -108,12 +100,11 @@ def register_certificate(
     issuer
 ):
 
-    web3, account, contract = (
-        _get_blockchain_objects()
-    )
+    web3, account, contract = _get_blockchain_objects()
 
     nonce = web3.eth.get_transaction_count(
-        account.address
+        account.address,
+        "pending"
     )
 
     transaction = contract.functions.registerCertificate(
@@ -130,24 +121,25 @@ def register_certificate(
         "gasPrice": web3.eth.gas_price
     })
 
-    signed_transaction = (
-        web3.eth.account.sign_transaction(
-            transaction,
-            PRIVATE_KEY
-        )
+    signed_transaction = web3.eth.account.sign_transaction(
+        transaction,
+        PRIVATE_KEY
     )
 
-    transaction_hash = (
-        web3.eth.send_raw_transaction(
-            signed_transaction.raw_transaction
-        )
+    transaction_hash = web3.eth.send_raw_transaction(
+        signed_transaction.raw_transaction
     )
 
-    receipt = (
-        web3.eth.wait_for_transaction_receipt(
-            transaction_hash
-        )
+    receipt = web3.eth.wait_for_transaction_receipt(
+        transaction_hash,
+        timeout=120
     )
+
+    if receipt.status != 1:
+        raise RuntimeError(
+            "Blockchain transaction failed. "
+            "The certificate was not registered."
+        )
 
     return {
         "transaction_hash": transaction_hash.hex(),
@@ -166,9 +158,7 @@ def verify_certificate(
     certificate_hash
 ):
 
-    _, _, contract = (
-        _get_blockchain_objects()
-    )
+    _, _, contract = _get_blockchain_objects()
 
     result = contract.functions.verifyCertificate(
         certificate_id,
@@ -187,13 +177,9 @@ def verify_certificate(
 # GET CERTIFICATE
 # =======================================================
 
-def get_certificate(
-    certificate_id
-):
+def get_certificate(certificate_id):
 
-    _, _, contract = (
-        _get_blockchain_objects()
-    )
+    _, _, contract = _get_blockchain_objects()
 
     result = contract.functions.getCertificate(
         certificate_id

@@ -1,4 +1,8 @@
 from pathlib import Path
+import re
+import sys
+from types import SimpleNamespace
+from pydantic import BaseModel, Field
 
 from fastapi import (
     APIRouter,
@@ -247,4 +251,130 @@ def delete_file(
     return {
         "message": "File deleted successfully",
         "file_id": file_id
+    }
+# =======================================================
+# REAL RESUME ATS ANALYSIS
+# =======================================================
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+ATS_DIR = PROJECT_ROOT / "ai-engine" / "ats-scoring"
+PARSER_DIR = PROJECT_ROOT / "ai-engine" / "resume-parser"
+
+for folder in (ATS_DIR, PARSER_DIR):
+    if str(folder) not in sys.path:
+        sys.path.insert(0, str(folder))
+
+from ats_score import score_resume_against_job
+from skills_extractor import extract_skills
+
+
+class ATSAnalysisRequest(BaseModel):
+    resume_id: int
+    job_description: str = Field(min_length=30)
+
+
+@router.post("/analyze")
+def analyze_resume_ats(
+    payload: ATSAnalysisRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if current_user.role != "candidate":
+        raise HTTPException(status_code=403, detail="Candidate access required")
+
+    resume = (
+        db.query(File)
+        .filter(
+            File.id == payload.resume_id,
+            File.user_id == current_user.id,
+            File.category == "resume"
+        )
+        .first()
+    )
+
+    if not resume:
+        raise HTTPException(status_code=404, detail="Resume not found")
+
+    if Path(resume.file_path).suffix.lower() not in {".pdf", ".docx"}:
+        raise HTTPException(status_code=400, detail="Only PDF and DOCX are supported")
+
+    try:
+        resume_data = analyze_resume(resume.file_path)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Resume parsing failed: {exc}")
+
+    if not resume_data or not resume_data.get("skills"):
+        raise HTTPException(
+            status_code=422,
+            detail="Could not extract skills from this resume. Check that the document contains readable text."
+        )
+
+    job_text = payload.job_description
+    required_skills = extract_skills(job_text)
+
+    if not required_skills:
+        raise HTTPException(
+            status_code=422,
+            detail="No recognized technical skills found in the job description. Include technologies such as Python, SQL, Java, AWS, etc."
+        )
+
+    # Detect minimum experience only when explicitly mentioned.
+    experience_match = re.search(
+        r"(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:experience|exp)",
+        job_text,
+        re.IGNORECASE
+    )
+    minimum_experience = (
+        float(experience_match.group(1))
+        if experience_match else 0
+    )
+
+    # Detect an education requirement only when a degree is mentioned.
+    education_match = re.search(
+        r"\b(B\.?E\.?|B\.?Tech|M\.?E\.?|M\.?Tech|BCA|MCA|Bachelor(?:'s)?|Master(?:'s)?)\b",
+        job_text,
+        re.IGNORECASE
+    )
+    required_education = education_match.group(0) if education_match else None
+
+    job_data = {
+        "required_skills": required_skills,
+        "preferred_skills": [],
+        "experience_min": minimum_experience,
+        "education": required_education
+    }
+
+    result = score_resume_against_job(
+        resume_analysis=resume_data,
+        job=job_data
+    )
+
+    matched = result.get("matched_required_skills", [])
+    missing = result.get("missing_required_skills", [])
+
+    suggestions = [
+        f"Consider adding genuine experience or project evidence for {skill}."
+        for skill in missing
+    ]
+
+    if not missing:
+        suggestions.append("Your resume contains all the recognized skills in this job description.")
+
+    return {
+        "success": True,
+        "resume_id": resume.id,
+        "resume_name": resume.original_filename,
+        "ats_score": result["ats_score"],
+        "keyword_coverage": result["keyword_coverage"],
+        "required_skill_score": result["required_skill_score"],
+        "experience_score": result["experience_score"],
+        "education_score": result["education_score"],
+        "matched_skills": matched,
+        "missing_skills": missing,
+        "detected_job_skills": required_skills,
+        "candidate_experience_years": result["candidate_experience_years"],
+        "required_experience_years": result["required_experience_years"],
+        "education_requirement": required_education or "Not specified",
+        "suggestions": suggestions,
+        "scoring_note": "Score is calculated from extracted resume data and recognized job-description skills. Preferred skills were not separately identified."
     }
