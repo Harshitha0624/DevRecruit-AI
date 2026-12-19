@@ -522,7 +522,7 @@ Further improvements and integrations can be introduced as the project evolves.
 
 ## 👩‍💻 Author
 
-**Harshitha NV**
+**Harshitha NV and Harshita Manjunath Budihal** 
 
 Bachelor of Engineering – Computer Science and Engineering
 
