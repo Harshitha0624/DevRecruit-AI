@@ -7,5 +7,10 @@
       "permanent": false
     }
   ],
-  "rewrites": []
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://backend-production-b952b8f4.up.railway.app/api/:path*"
+    }
+  ]
 }
