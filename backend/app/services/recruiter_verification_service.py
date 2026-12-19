@@ -43,59 +43,42 @@ CONTRACT_ADDRESS = os.getenv(
 )
 
 
-# ============================================================
-# VALIDATION
-# ============================================================
+def _get_web3_contract():
+    rpc_url = os.getenv("BLOCKCHAIN_RPC_URL", "http://127.0.0.1:8545")
+    private_key = os.getenv("BLOCKCHAIN_PRIVATE_KEY")
+    contract_address = os.getenv("RECRUITER_VERIFICATION_CONTRACT_ADDRESS")
 
-if not PRIVATE_KEY:
-    raise RuntimeError(
-        "BLOCKCHAIN_PRIVATE_KEY is not configured in backend/.env"
+    if not private_key:
+        raise RuntimeError(
+            "BLOCKCHAIN_PRIVATE_KEY is not configured."
+        )
+
+    if not contract_address:
+        raise RuntimeError(
+            "RECRUITER_VERIFICATION_CONTRACT_ADDRESS is not configured."
+        )
+
+    if not ARTIFACT_PATH.exists():
+        raise RuntimeError(
+            f"RecruiterVerification artifact not found: {ARTIFACT_PATH}"
+        )
+
+    w3 = Web3(Web3.HTTPProvider(rpc_url))
+
+    if not w3.is_connected():
+        raise RuntimeError(
+            f"Unable to connect to blockchain at {rpc_url}"
+        )
+
+    with open(ARTIFACT_PATH, "r", encoding="utf-8") as file:
+        artifact = json.load(file)
+
+    contract = w3.eth.contract(
+        address=Web3.to_checksum_address(contract_address),
+        abi=artifact["abi"]
     )
 
-if not CONTRACT_ADDRESS:
-    raise RuntimeError(
-        "RECRUITER_VERIFICATION_CONTRACT_ADDRESS "
-        "is not configured in backend/.env"
-    )
-
-if not ARTIFACT_PATH.exists():
-    raise RuntimeError(
-        f"RecruiterVerification artifact not found:\n{ARTIFACT_PATH}"
-    )
-
-
-# ============================================================
-# WEB3 CONNECTION
-# ============================================================
-
-w3 = Web3(
-    Web3.HTTPProvider(RPC_URL)
-)
-
-if not w3.is_connected():
-    raise RuntimeError(
-        f"Unable to connect to blockchain at {RPC_URL}"
-    )
-
-
-# ============================================================
-# LOAD SMART CONTRACT ABI
-# ============================================================
-
-with open(
-    ARTIFACT_PATH,
-    "r",
-    encoding="utf-8"
-) as file:
-    artifact = json.load(file)
-
-
-contract = w3.eth.contract(
-    address=Web3.to_checksum_address(
-        CONTRACT_ADDRESS
-    ),
-    abi=artifact["abi"]
-)
+    return w3, contract, private_key, contract_address
 
 
 # ============================================================
@@ -129,6 +112,7 @@ def register_recruiter(
     registration_id: str,
     email: str
 ):
+    w3, contract, private_key, contract_address = _get_web3_contract()
 
     company_hash = generate_company_hash(
         company_name,
@@ -137,7 +121,7 @@ def register_recruiter(
     )
 
     account = w3.eth.account.from_key(
-        PRIVATE_KEY
+        private_key
     )
 
     nonce = w3.eth.get_transaction_count(
@@ -186,7 +170,7 @@ def register_recruiter(
         "active": record[6],
         "transaction_hash": tx_hash.hex(),
         "block_number": receipt.blockNumber,
-        "contract_address": CONTRACT_ADDRESS,
+        "contract_address": contract_address,
     }
 
 
@@ -200,6 +184,7 @@ def verify_recruiter(
     registration_id: str,
     email: str
 ):
+    _, contract, _, contract_address = _get_web3_contract()
 
     company_hash = generate_company_hash(
         company_name,
@@ -218,7 +203,7 @@ def verify_recruiter(
         "registration_id": result[2],
         "verified_at": result[3],
         "company_hash": company_hash,
-        "contract_address": CONTRACT_ADDRESS,
+        "contract_address": contract_address,
     }
 
 
@@ -229,6 +214,7 @@ def verify_recruiter(
 def get_recruiter(
     recruiter_id: int
 ):
+    _, contract, _, contract_address = _get_web3_contract()
 
     record = contract.functions.getRecruiter(
         recruiter_id
@@ -242,5 +228,5 @@ def get_recruiter(
         "verified": record[4],
         "verified_at": record[5],
         "active": record[6],
-        "contract_address": CONTRACT_ADDRESS,
+        "contract_address": contract_address,
     }

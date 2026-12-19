@@ -43,58 +43,42 @@ CONTRACT_ADDRESS = os.getenv(
 )
 
 
-# ============================================================
-# VALIDATION
-# ============================================================
+def _get_web3_contract():
+    rpc_url = os.getenv("BLOCKCHAIN_RPC_URL", "http://127.0.0.1:8545")
+    private_key = os.getenv("BLOCKCHAIN_PRIVATE_KEY")
+    contract_address = os.getenv("SKILL_BADGE_CONTRACT_ADDRESS")
 
-if not PRIVATE_KEY:
-    raise RuntimeError(
-        "BLOCKCHAIN_PRIVATE_KEY is not configured."
+    if not private_key:
+        raise RuntimeError(
+            "BLOCKCHAIN_PRIVATE_KEY is not configured."
+        )
+
+    if not contract_address:
+        raise RuntimeError(
+            "SKILL_BADGE_CONTRACT_ADDRESS is not configured."
+        )
+
+    if not ARTIFACT_PATH.exists():
+        raise RuntimeError(
+            f"SkillBadge artifact not found: {ARTIFACT_PATH}"
+        )
+
+    w3 = Web3(Web3.HTTPProvider(rpc_url))
+
+    if not w3.is_connected():
+        raise RuntimeError(
+            f"Unable to connect to blockchain at {rpc_url}"
+        )
+
+    with open(ARTIFACT_PATH, "r", encoding="utf-8") as file:
+        artifact = json.load(file)
+
+    contract = w3.eth.contract(
+        address=Web3.to_checksum_address(contract_address),
+        abi=artifact["abi"]
     )
 
-if not CONTRACT_ADDRESS:
-    raise RuntimeError(
-        "SKILL_BADGE_CONTRACT_ADDRESS is not configured."
-    )
-
-if not ARTIFACT_PATH.exists():
-    raise RuntimeError(
-        f"SkillBadge artifact not found: {ARTIFACT_PATH}"
-    )
-
-
-# ============================================================
-# WEB3
-# ============================================================
-
-w3 = Web3(
-    Web3.HTTPProvider(RPC_URL)
-)
-
-if not w3.is_connected():
-    raise RuntimeError(
-        f"Unable to connect to blockchain at {RPC_URL}"
-    )
-
-
-# ============================================================
-# CONTRACT
-# ============================================================
-
-with open(
-    ARTIFACT_PATH,
-    "r",
-    encoding="utf-8"
-) as file:
-    artifact = json.load(file)
-
-
-contract = w3.eth.contract(
-    address=Web3.to_checksum_address(
-        CONTRACT_ADDRESS
-    ),
-    abi=artifact["abi"]
-)
+    return w3, contract, private_key, contract_address
 
 
 # ============================================================
@@ -128,6 +112,7 @@ def issue_badge(
     skill: str,
     score: float
 ):
+    w3, contract, private_key, contract_address = _get_web3_contract()
 
     badge_hash = generate_badge_hash(
         candidate_id,
@@ -136,7 +121,7 @@ def issue_badge(
     )
 
     account = w3.eth.account.from_key(
-        PRIVATE_KEY
+        private_key
     )
 
     nonce = w3.eth.get_transaction_count(
@@ -186,7 +171,7 @@ def issue_badge(
         "active": record[6],
         "transaction_hash": tx_hash.hex(),
         "block_number": receipt.blockNumber,
-        "contract_address": CONTRACT_ADDRESS,
+        "contract_address": contract_address,
     }
 
 
@@ -200,6 +185,7 @@ def verify_badge(
     skill: str,
     score: float
 ):
+    _, contract, _, contract_address = _get_web3_contract()
 
     badge_hash = generate_badge_hash(
         candidate_id,
@@ -219,7 +205,7 @@ def verify_badge(
         "score": result[3],
         "issued_at": result[4],
         "badge_hash": badge_hash,
-        "contract_address": CONTRACT_ADDRESS,
+        "contract_address": contract_address,
     }
 
 
@@ -230,6 +216,7 @@ def verify_badge(
 def get_badge(
     badge_id: int
 ):
+    _, contract, _, contract_address = _get_web3_contract()
 
     record = contract.functions.getBadge(
         badge_id
@@ -243,5 +230,5 @@ def get_badge(
         "badge_hash": record[4],
         "issued_at": record[5],
         "active": record[6],
-        "contract_address": CONTRACT_ADDRESS,
+        "contract_address": contract_address,
     }
