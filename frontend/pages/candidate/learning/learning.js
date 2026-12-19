@@ -7,7 +7,7 @@
    API-driven course catalogue and course navigation
 ============================================================ */
 
-const LEARNING_API = "http://127.0.0.1:8000/api/learning-hub";
+const LEARNING_API = `${(window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost" ? "http://127.0.0.1:8000" : "")}/api/learning-hub`;
 
 let learningResources = [];
 let activeCategory = "all";

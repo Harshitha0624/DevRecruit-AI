@@ -1,6 +1,6 @@
 
 document.addEventListener("DOMContentLoaded", () => {
-    const API = "http://127.0.0.1:8000/api";
+    const API = `${(window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost" ? "http://127.0.0.1:8000" : "")}/api`;
     const $ = selector => document.querySelector(selector);
 
     const jobList = $("#jobList");

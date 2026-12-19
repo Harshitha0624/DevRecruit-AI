@@ -1,0 +1,11 @@
+{
+  "cleanUrls": false,
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/pages/landing/index.html",
+      "permanent": false
+    }
+  ],
+  "rewrites": []
+}

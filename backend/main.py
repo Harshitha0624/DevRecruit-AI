@@ -1,6 +1,9 @@
 
+import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+from app.config.database import engine
 
 from app.auth.router import router as auth_router
 
@@ -99,15 +102,23 @@ app = FastAPI(
 # CORS
 # =======================================================
 
+default_origins = [
+    "http://127.0.0.1:5500",
+    "http://localhost:5500",
+    "http://127.0.0.1:5501",
+    "http://localhost:5501",
+    "https://devrecruit-ai-frontend.vercel.app",
+    "https://devrecruit-ai-frontend.onrender.com",
+]
+extra_origins = [
+    o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()
+]
+allowed_origins = list(dict.fromkeys(default_origins + extra_origins))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://127.0.0.1:5500",
-        "http://localhost:5500",
-        "http://127.0.0.1:5501",
-        "http://localhost:5501",
-        "https://devrecruit-ai-frontend.onrender.com",
-    ],
+    allow_origins=allowed_origins,
+    allow_origin_regex=r"https://devrecruit-ai-frontend.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -203,4 +214,14 @@ def root():
 def health_check():
     return {
         "status": "healthy"
+    }
+
+
+@app.get("/health/db")
+def health_check_db():
+    with engine.connect() as conn:
+        conn.execute(text("SELECT 1"))
+    return {
+        "status": "healthy",
+        "database": "connected"
     }

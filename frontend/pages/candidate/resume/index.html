@@ -759,7 +759,7 @@ input[type="file"] {
       <script> 
 "use strict";
 
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE = (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost" ? "http://127.0.0.1:8000" : "");
 
 const uploadForm = document.getElementById("resumeUploadForm");
 const resumeFile = document.getElementById("resumeFile");

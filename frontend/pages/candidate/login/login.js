@@ -6,7 +6,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const passwordInput = document.querySelector("#candidatePassword");
     const passwordToggle = document.querySelector("#passwordToggle");
     const message = document.querySelector("#loginMessage");
-    const API_BASE = "https://devrecruit-ai-backend.onrender.com";
+    const API_BASE = (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost" ? "http://127.0.0.1:8000" : "");
 
     function showMessage(text, type = "error") {
         if (!message) return;
@@ -101,7 +101,7 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (error) {
             console.error("Candidate login error:", error);
             showMessage(
-                "Cannot reach the backend. Make sure FastAPI is running on port 8000."
+                "Cannot reach the backend server. Please try again in a moment."
             );
         } finally {
             setLoading(false);
